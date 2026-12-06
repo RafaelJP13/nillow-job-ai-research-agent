@@ -1,6 +1,7 @@
 import logging
 from threading import Thread
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
@@ -81,6 +82,7 @@ def home(request):
         "selected_cities": request.session.get("last_search_cities", []),
         "selected_date_filter": request.session.get("last_search_date_filter", ""),
         "resume_text": resume_text,
+        "embedding_model": settings.OLLAMA_EMBEDDING_MODEL,
         "active_search_history_id": None,
     })
 

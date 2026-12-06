@@ -161,6 +161,6 @@ def test_search_status_displays_resume_match_data_in_ranked_order(client):
 
     assert response.json()["matches_found"] == 2
     assert html.index("Desenvolvedor PHP") < html.index("Analista de suporte")
-    assert "91% compatível" in html
+    assert "91% similaridade" in html
     assert "Experiência em PHP corresponde aos requisitos." in html
     assert "Docker" in html

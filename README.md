@@ -13,7 +13,8 @@ Instead of relying exclusively on the model's internal knowledge, the agent sear
 
 - **Python** – Main programming language.
 - **Ollama** – Runs language models locally.
-- **Qwen 2.5** – LLM used for natural language understanding and response generation.
+- **Qwen 2.5** – LLM used for job information enrichment.
+- **BGE-M3** – Local embeddings used to compare resumes and vacancies semantically.
 - **Tavily API** – Web search and information retrieval.
 - **Playwright** – Planned integration for browser automation and web interaction.
 - **Django Templates** – Server-side HTML rendering and dynamic page generation.
@@ -97,6 +98,14 @@ pip install ollama tavily-python
 ```bash
 ollama pull qwen2.5:1.5b
 ```
+
+For resume-to-vacancy matching, also download the Portuguese-capable embedding model:
+
+```bash
+ollama pull bge-m3
+```
+
+The model can be changed with `OLLAMA_EMBEDDING_MODEL` in `.env`.
 
 ### 5. Configure the API key
 

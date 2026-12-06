@@ -1,5 +1,6 @@
 import json
 import logging
+import math
 import re
 from datetime import datetime
 from itertools import islice
@@ -17,72 +18,38 @@ logger = logging.getLogger(__name__)
 
 MIN_RESUME_MATCH_SCORE = 50
 MAX_FALLBACK_MATCHES = 12
-MAX_QWEN_MATCH_CANDIDATES = 50
-RESUME_MATCH_BATCH_SIZE = 5
-RESUME_GENERIC_TERMS = {
-    "com", "como", "dos", "das", "uma", "para", "por", "que", "sua", "seu",
-    "mais", "menos", "entre", "sobre", "experiencia", "profissional",
-    "desenvolvimento", "utilizando", "atuacao", "empresa", "empresas", "trabalho",
-    "responsavel", "conhecimento", "formacao", "tecnicas", "tecnico", "tecnica",
-}
+EMBEDDING_BATCH_SIZE = 20
 
 
 class OllamaService:
     def process_batch(self, jobs, resume_text=""):
         if not jobs:
             return {}
-        if resume_text.strip():
-            prompt = (
-                "Compare cada vaga com o curriculo e retorne somente JSON neste formato: "
-                '{"matches":[{"index":0,"match_score":0}]}.\n'
-                "Pontue de 0 a 100 considerando o cargo, experiencia e habilidades "
-                "comprovadas. Vagas sem relacao profissional devem receber nota baixa. "
-                "Copie exatamente o index da vaga. Retorne somente o JSON, sem explicacoes.\n"
-                "Curriculo:\n"
-                + resume_text.strip()[:10000]
-                + "\nVagas:\n"
-                + str([
-                    {
-                        "index": index,
-                        "title": job.title,
-                        "description": job.description[:400],
-                        "location": job.location,
-                    }
-                    for index, job in enumerate(jobs)
-                ])
-            )
-        else:
-            prompt = (
-                "Analise vagas de emprego e retorne somente um JSON valido. "
-                "Para cada vaga use: title, city, location, salary, work_modality, "
-                "requirements, summary, professional_area. Use null quando ausente "
-                "e nao invente informacoes.\n"
-                + str([
-                    {
-                        "source_job_id": job.source_job_id,
-                        "title": job.title,
-                        "description": job.description,
-                        "location": job.location,
-                    }
-                    for job in jobs
-                ])
-            )
-        try:
-            request_data = {
-                "model": settings.OLLAMA_MODEL,
-                "prompt": prompt,
-                "stream": False,
-                "format": "json",
-            }
-            if resume_text.strip():
-                request_data["options"] = {
-                    "num_ctx": 4096,
-                    "num_predict": 128,
+        prompt = (
+            "Analise vagas de emprego e retorne somente um JSON valido. "
+            "Para cada vaga use: title, city, location, salary, work_modality, "
+            "requirements, summary, professional_area. Use null quando ausente "
+            "e nao invente informacoes.\n"
+            + str([
+                {
+                    "source_job_id": job.source_job_id,
+                    "title": job.title,
+                    "description": job.description,
+                    "location": job.location,
                 }
+                for job in jobs
+            ])
+        )
+        try:
             response = requests.post(
                 f"{settings.OLLAMA_URL}/api/generate",
-                json=request_data,
-                timeout=60,
+                json={
+                    "model": settings.OLLAMA_MODEL,
+                    "prompt": prompt,
+                    "stream": False,
+                    "format": "json",
+                },
+                timeout=180,
             )
             response.raise_for_status()
             data = response.json()
@@ -99,10 +66,51 @@ class OllamaService:
             return {}
 
 
+class OllamaEmbeddingService:
+    def embed(self, texts):
+        if not texts:
+            return []
+        response = requests.post(
+            f"{settings.OLLAMA_URL}/api/embed",
+            json={
+                "model": settings.OLLAMA_EMBEDDING_MODEL,
+                "input": texts,
+            },
+            timeout=120,
+        )
+        try:
+            response.raise_for_status()
+        except requests.HTTPError as exc:
+            if response.status_code == 404:
+                raise RuntimeError(
+                    f"Modelo de embeddings '{settings.OLLAMA_EMBEDDING_MODEL}' não instalado. "
+                    f"Execute: ollama pull {settings.OLLAMA_EMBEDDING_MODEL}"
+                ) from exc
+            raise
+        data = response.json()
+        embeddings = data.get("embeddings") if isinstance(data, dict) else None
+        if not isinstance(embeddings, list) or len(embeddings) != len(texts):
+            raise ValueError("O Ollama retornou uma quantidade inválida de embeddings.")
+        if not embeddings:
+            return []
+
+        try:
+            vectors = [[float(value) for value in vector] for vector in embeddings]
+        except (TypeError, ValueError) as exc:
+            raise ValueError("O Ollama retornou embeddings inválidos.") from exc
+        dimensions = len(vectors[0])
+        if not dimensions or any(len(vector) != dimensions for vector in vectors):
+            raise ValueError("O Ollama retornou embeddings com dimensões inconsistentes.")
+        if any(not math.isfinite(value) for vector in vectors for value in vector):
+            raise ValueError("O Ollama retornou valores inválidos nos embeddings.")
+        return vectors
+
+
 class SearchService:
-    def __init__(self, collector, ai_service=None):
+    def __init__(self, collector, ai_service=None, embedding_service=None):
         self.collector = collector
         self.ai_service = ai_service or OllamaService()
+        self.embedding_service = embedding_service or OllamaEmbeddingService()
 
     def run(self, user, cities, date_filter=None, max_pages=10, history=None, resume_text=""):
         if history is None:
@@ -210,27 +218,35 @@ class SearchService:
                 .select_related("company")
                 .order_by("pk")
             )
-            candidates = self._rank_resume_candidates(current_jobs, history.resume_text)
+            resume_embeddings = self.embedding_service.embed([history.resume_text])
+            if len(resume_embeddings) != 1:
+                raise ValueError("O Ollama não retornou o embedding do currículo.")
+            resume_embedding = resume_embeddings[0]
             match_data = {}
             ai_processed = 0
-            batch_error = ""
-            batch_size = min(settings.MAX_JOBS_PER_AI_BATCH, RESUME_MATCH_BATCH_SIZE)
-            for batch in self._chunks(candidates, batch_size):
+            for batch in self._chunks(current_jobs, EMBEDDING_BATCH_SIZE):
                 if not SearchHistory.objects.filter(
                     pk=history.pk,
                     status=SearchHistory.RUNNING,
                 ).exists():
                     history.refresh_from_db()
                     return history, result
-                processed, batch_matches = self._process_ai(batch, history.resume_text)
-                if not batch_matches:
-                    batch_error = (
-                        "O Qwen não retornou uma pontuação válida. "
-                        "A análise foi interrompida para evitar novas chamadas sem resultado."
+                job_texts = [self._job_embedding_text(job) for job in batch]
+                job_embeddings = self.embedding_service.embed(job_texts)
+                if len(job_embeddings) != len(batch):
+                    raise ValueError(
+                        "O Ollama não retornou um embedding para cada vaga."
                     )
-                    break
-                ai_processed += processed
+                batch_matches = {
+                    str(job.pk): {
+                        "score": self._similarity_score(resume_embedding, embedding),
+                        "summary": "",
+                        "missing_requirements": [],
+                    }
+                    for job, embedding in zip(batch, job_embeddings)
+                }
                 match_data.update(batch_matches)
+                ai_processed += len(batch_matches)
                 history.match_data = match_data
                 history.result_job_ids = self._matching_result_ids(current_jobs, match_data)
                 history.ai_processed = ai_processed
@@ -241,22 +257,14 @@ class SearchService:
                 ])
 
             warnings = []
-            if batch_error:
-                warnings.append(batch_error)
-            if len(candidates) < len(current_jobs):
-                warnings.append(
-                    f"Priorizadas {len(candidates)} de {len(current_jobs)} vagas "
-                    "coletadas para análise do currículo."
-                )
             if not match_data:
-                if not batch_error:
+                if current_jobs:
                     warnings.append(
-                        "O Qwen não retornou pontuações. Verifique se o Ollama está ativo "
-                        "e tente novamente."
+                        "O Ollama não retornou similaridades para as vagas."
                     )
-            elif len(match_data) < len(candidates):
+            elif len(match_data) < len(current_jobs):
                 warnings.append(
-                    "O Qwen não conseguiu avaliar todas as vagas; as vagas sem nota "
+                    "Nem todas as vagas receberam uma similaridade; as vagas sem nota "
                     "foram ocultadas."
                 )
             elif not any(
@@ -264,7 +272,7 @@ class SearchService:
                 for item in match_data.values()
             ):
                 warnings.append(
-                    "Nenhuma vaga atingiu 50% de compatibilidade. "
+                    "Nenhuma vaga atingiu 50% de similaridade. "
                     f"Exibindo as {len(history.result_job_ids)} melhores pontuações."
                 )
             history.error_message = "\n".join(warnings)
@@ -326,28 +334,25 @@ class SearchService:
         ]
 
     @staticmethod
-    def _rank_resume_candidates(jobs, resume_text):
-        def terms(value):
-            return {
-                term
-                for term in re.findall(r"[\w+#.]{3,}", normalize_text(value))
-                if term not in RESUME_GENERIC_TERMS
-            }
-
-        resume_terms = terms(resume_text)
-        ranked_jobs = sorted(
-            enumerate(jobs),
-            key=lambda item: (
-                len(terms(item[1].title) & resume_terms) * 4
-                + len(terms(item[1].description[:800]) & resume_terms),
-                -item[0],
-            ),
-            reverse=True,
+    def _job_embedding_text(job):
+        return (
+            f"Cargo: {job.title}\n"
+            f"Área: {job.professional_area}\n"
+            f"Descrição: {job.description[:3000]}\n"
+            f"Localização: {job.location or job.city}"
         )
-        return [
-            job
-            for _, job in ranked_jobs[:MAX_QWEN_MATCH_CANDIDATES]
-        ]
+
+    @staticmethod
+    def _similarity_score(first, second):
+        if len(first) != len(second) or not first:
+            raise ValueError("Os embeddings do currículo e da vaga são incompatíveis.")
+        dot_product = math.fsum(left * right for left, right in zip(first, second))
+        first_norm = math.sqrt(math.fsum(value * value for value in first))
+        second_norm = math.sqrt(math.fsum(value * value for value in second))
+        if not first_norm or not second_norm:
+            return 0
+        similarity = dot_product / (first_norm * second_norm)
+        return round(max(0.0, min(1.0, similarity)) * 100)
 
     def _process_ai(self, jobs, resume_text=""):
         if not jobs:
@@ -369,46 +374,19 @@ class SearchService:
             for item in items
             if isinstance(item, dict)
         }
-        by_index = {}
-        for item in items:
-            if not isinstance(item, dict) or item.get("index") is None:
-                continue
-            try:
-                by_index[int(item["index"])] = item
-            except (TypeError, ValueError, OverflowError):
-                continue
         processed = 0
-        matches = {}
-        for index, job in enumerate(jobs):
-            data = by_index.get(index) if resume_text and by_index else None
-            if data is None:
-                data = by_id.get(job.source_job_id)
+        for job in jobs:
+            data = by_id.get(job.source_job_id)
             if not data:
                 continue
-            if not resume_text:
-                job.summary = data.get("summary") or ""
-                job.professional_area = data.get("professional_area") or ""
-                job.salary_text = data.get("salary")
-                job.work_modality = data.get("work_modality") or job.work_modality
-                job.requirements = data.get("requirements") or []
-                job.location = data.get("location") or job.location
-                job.ai_data = data
-                job.ai_processed_at = timezone.now()
-                job.save()
-                processed += 1
-            try:
-                score = int(float(str(data.get("match_score", "")).strip().rstrip("%")))
-            except (TypeError, ValueError, OverflowError):
-                continue
-            if 0 <= score <= 100:
-                missing_requirements = data.get("missing_requirements")
-                matches[str(job.pk)] = {
-                    "score": score,
-                    "summary": data.get("match_summary") or "",
-                    "missing_requirements": (
-                        missing_requirements if isinstance(missing_requirements, list) else []
-                    ),
-                }
-                if resume_text:
-                    processed += 1
-        return processed, matches
+            job.summary = data.get("summary") or ""
+            job.professional_area = data.get("professional_area") or ""
+            job.salary_text = data.get("salary")
+            job.work_modality = data.get("work_modality") or job.work_modality
+            job.requirements = data.get("requirements") or []
+            job.location = data.get("location") or job.location
+            job.ai_data = data
+            job.ai_processed_at = timezone.now()
+            job.save()
+            processed += 1
+        return processed, {}

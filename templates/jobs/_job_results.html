@@ -11,7 +11,7 @@
                 <span class="bg-slate-800 px-3 py-1 text-xs">{{ job.work_modality|title }}</span>
                 {% endif %}
                 {% if job.match_score is not None %}
-                <span class="bg-cyan-400/10 px-3 py-1 text-xs font-bold text-cyan-300">{{ job.match_score }}% compatível</span>
+                <span class="bg-cyan-400/10 px-3 py-1 text-xs font-bold text-cyan-300">{{ job.match_score }}% similaridade</span>
                 {% endif %}
             </div>
         </div>

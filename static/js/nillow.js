@@ -70,7 +70,7 @@ if (searchForm) {
           if (status.status === "running") {
             if (searchStatus) {
               searchStatus.textContent = status.jobs_found
-                ? `${status.jobs_found} vaga(s) coletadas; ${status.ai_processed} analisada(s); ${matchesFound} compatível(is); analisando currículo`
+                ? `${status.jobs_found} vaga(s) coletadas; ${status.ai_processed} comparada(s) com o currículo; ${matchesFound} compatível(is); processando embeddings`
                 : "Buscando vagas no InfoJobs";
             }
             window.setTimeout(poll, 1200);

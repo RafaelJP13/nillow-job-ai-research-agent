@@ -1,3 +1,5 @@
+from unittest.mock import Mock, patch
+
 import pytest
 from django.test import override_settings
 from django.utils import timezone
@@ -5,7 +7,7 @@ from django.utils import timezone
 from apps.companies.models import Company
 from apps.jobs.models import Job, SearchHistory
 from apps.scraper.collectors.base import CollectorResult
-from apps.scraper.services import SearchService
+from apps.scraper.services import OllamaEmbeddingService, SearchService
 
 
 class FixtureCollector:
@@ -19,37 +21,23 @@ class FixtureCollector:
         return CollectorResult(jobs=self.jobs)
 
 
-class FixtureAIService:
+class FixtureEmbeddingService:
     def __init__(self):
-        self.seen_job_ids = []
+        self.calls = []
         self.history_id = None
 
-    def process_batch(self, jobs, resume_text=""):
-        assert resume_text == "Experiência em PHP e APIs"
-        if self.seen_job_ids:
+    def embed(self, texts):
+        if self.calls and texts != ["Experiência em PHP e APIs"]:
             history = SearchHistory.objects.get(pk=self.history_id)
-            assert history.match_data
-        self.seen_job_ids.extend(job.source_job_id for job in jobs)
-        scores = {"already-processed": 91, "unrelated": 18}
-        return {
-            "matches": [
-                {
-                    "index": index,
-                    "match_score": scores[job.source_job_id],
-                    "match_summary": "Compatível com a experiência.",
-                }
-                for index, job in enumerate(jobs)
-            ],
-        }
-
-
-class EmptyAIService:
-    def __init__(self):
-        self.calls = 0
-
-    def process_batch(self, jobs, resume_text=""):
-        self.calls += 1
-        return {}
+            if history.ai_processed:
+                assert history.ai_processed == 20
+        self.calls.append(texts)
+        if texts == ["Experiência em PHP e APIs"]:
+            return [[1.0, 0.0]]
+        return [
+            [1.0, 0.0] if "PHP" in text else [0.2, 0.98]
+            for text in texts
+        ]
 
 
 def _job_data(source_job_id, title):
@@ -68,8 +56,7 @@ def _job_data(source_job_id, title):
 
 
 @pytest.mark.django_db
-@override_settings(MAX_JOBS_PER_AI_BATCH=1)
-def test_search_scores_only_this_search_and_hides_low_matches():
+def test_search_uses_local_embeddings_to_score_this_search():
     company = Company.objects.create(name="Empresa", normalized_name="empresa")
     previous_job = Job.objects.create(
         source_job_id="already-processed",
@@ -98,21 +85,26 @@ def test_search_scores_only_this_search_and_hides_low_matches():
     history = SearchHistory.objects.create(
         resume_text="Experiência em PHP e APIs",
     )
-    ai_service = FixtureAIService()
-    ai_service.history_id = history.pk
+    embedding_service = FixtureEmbeddingService()
+    embedding_service.history_id = history.pk
 
-    SearchService(FixtureCollector(collector_jobs), ai_service).run(
+    SearchService(
+        FixtureCollector(collector_jobs),
+        embedding_service=embedding_service,
+    ).run(
         None,
         ["Santos"],
         history=history,
     )
 
     history.refresh_from_db()
-    assert ai_service.seen_job_ids == ["already-processed", "unrelated"]
+    assert embedding_service.calls[0] == ["Experiência em PHP e APIs"]
+    assert len(embedding_service.calls) == 2
+    assert len(embedding_service.calls[1]) == 2
     assert history.result_job_ids == [previous_job.pk]
     assert history.jobs_found == 2
-    assert history.match_data[str(previous_job.pk)]["score"] == 91
-    assert history.match_data[str(unrelated_job.pk)]["score"] == 18
+    assert history.match_data[str(previous_job.pk)]["score"] == 100
+    assert history.match_data[str(unrelated_job.pk)]["score"] == 20
     previous_job.refresh_from_db()
     assert "match_score" not in previous_job.ai_data
     assert SearchService._matching_result_ids(
@@ -125,25 +117,51 @@ def test_search_scores_only_this_search_and_hides_low_matches():
 
 
 @pytest.mark.django_db
-@override_settings(MAX_JOBS_PER_AI_BATCH=1)
-def test_search_stops_after_first_unscored_ai_batch():
-    collector_jobs = [
-        _job_data("vacancy-one", "Desenvolvedor PHP"),
-        _job_data("vacancy-two", "Desenvolvedor Node.js"),
-    ]
-    history = SearchHistory.objects.create(
-        resume_text="Experiência em PHP e APIs",
-    )
-    ai_service = EmptyAIService()
+def test_embedding_search_persists_progress_after_each_small_batch():
+    company = Company.objects.create(name="Empresa", normalized_name="empresa")
+    collector_jobs = []
+    for index in range(21):
+        job = Job.objects.create(
+            source_job_id=f"job-{index}",
+            source_url=f"https://www.infojobs.com.br/vaga-{index}.aspx",
+            normalized_url=f"https://www.infojobs.com.br/vaga-{index}.aspx",
+            title=f"Desenvolvedor PHP {index}",
+            normalized_title=f"desenvolvedor php {index}",
+            company=company,
+            city="Santos",
+        )
+        collector_jobs.append(_job_data(job.source_job_id, job.title))
+    history = SearchHistory.objects.create(resume_text="Experiência em PHP e APIs")
+    embedding_service = FixtureEmbeddingService()
+    embedding_service.history_id = history.pk
 
-    SearchService(FixtureCollector(collector_jobs), ai_service).run(
-        None,
-        ["Santos"],
-        history=history,
-    )
+    SearchService(
+        FixtureCollector(collector_jobs),
+        embedding_service=embedding_service,
+    ).run(None, ["Santos"], history=history)
 
     history.refresh_from_db()
-    assert ai_service.calls == 1
-    assert history.status == SearchHistory.COMPLETED_WITH_WARNINGS
-    assert history.result_job_ids == []
-    assert "O Qwen não retornou uma pontuação válida" in history.error_message
+    assert [len(call) for call in embedding_service.calls] == [1, 20, 1]
+    assert history.ai_processed == 21
+
+
+def test_cosine_similarity_returns_percentage_on_zero_to_one_scale():
+    assert SearchService._similarity_score([1.0, 0.0], [1.0, 0.0]) == 100
+    assert SearchService._similarity_score([1.0, 0.0], [0.0, 1.0]) == 0
+
+
+@override_settings(OLLAMA_URL="http://localhost:11434", OLLAMA_EMBEDDING_MODEL="bge-m3")
+@patch("apps.scraper.services.requests.post")
+def test_embedding_service_requests_vectors_from_ollama(mock_post):
+    response = Mock()
+    response.json.return_value = {"embeddings": [[1.0, 0.0], [0.0, 1.0]]}
+    mock_post.return_value = response
+
+    vectors = OllamaEmbeddingService().embed(["curriculo", "vaga"])
+
+    assert vectors == [[1.0, 0.0], [0.0, 1.0]]
+    mock_post.assert_called_once_with(
+        "http://localhost:11434/api/embed",
+        json={"model": "bge-m3", "input": ["curriculo", "vaga"]},
+        timeout=120,
+    )

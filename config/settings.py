@@ -134,6 +134,7 @@ TIME_ZONE = 'America/Sao_Paulo'
 MAX_JOBS_PER_AI_BATCH = int(os.getenv("MAX_JOBS_PER_AI_BATCH", "20"))
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b")
+OLLAMA_EMBEDDING_MODEL = os.getenv("OLLAMA_EMBEDDING_MODEL", "bge-m3")
 
 
 # Email
