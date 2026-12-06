@@ -47,7 +47,7 @@ Search Results
 Context Processing
     |
     v
-Ollama + Qwen 2.5
+Ollama + Qwen 2.5 | OR | BGE-M3 
     |
     v
 Generated Response
