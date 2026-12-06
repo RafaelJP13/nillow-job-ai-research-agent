@@ -1,151 +1,109 @@
+# Nillow Jobs
 
-# Web Research Agent
+A web application that collects job listings from InfoJobs in cities across the Baixada Santista region of Brazil and helps people find opportunities that match their resumes. The project uses Django for the application and Ollama to enrich job data and calculate semantic similarity with a resume.
 
-An AI-powered web research agent built with Python, Ollama, Qwen, and Tavily. It combines local LLM inference with web search capabilities to retrieve, analyze, and summarize information, generating contextual responses based on real-world data.
+## Features
 
-## Overview
-
-Web Research Agent explores how AI agents can interact with external information sources and use Large Language Models (LLMs) to process and understand retrieved content.
-
-Instead of relying exclusively on the model's internal knowledge, the agent searches the web, collects relevant results, and provides that information as context to the language model before generating a response.
+- Searches InfoJobs listings in Santos, São Vicente, Praia Grande, and Cubatão.
+- Filters listings published in the last 24 hours, 3 days, or week.
+- Keeps only listings identified as IT-related for Cubatão.
+- Saves and updates jobs and companies, avoiding duplicates by source job ID.
+- Uses the Qwen model running locally through Ollama to extract information and generate job summaries.
+- Optionally compares resume text with job listings using BGE-M3 embeddings and ranks results by similarity.
+- Allows authenticated users to mark listings as sent or removed.
+- Provides a Django template-based interface with asynchronous interactions.
 
 ## Technologies
 
-- **Python** – Main programming language.
-- **Ollama** – Runs language models locally.
-- **Qwen 2.5** – LLM used for job information enrichment.
-- **BGE-M3** – Local embeddings used to compare resumes and vacancies semantically.
-- **Tavily API** – Web search and information retrieval.
-- **Playwright** – Planned integration for browser automation and web interaction.
-- **Django Templates** – Server-side HTML rendering and dynamic page generation.
-- **HTMX** – Adds dynamic interactions and asynchronous requests directly through HTML attributes.
+- Python 3.12+
+- Django
+- InfoJobs, accessed by the collector implemented in `apps/scraper/collectors/infojobs.py`
+- Ollama with Qwen 2.5 for job processing and BGE-M3 for embeddings
+- SQLite by default; the database can be configured through the `DATABASE_URL` variable
+- PostgreSQL is available in the Docker Compose configuration
 
-## How It Works
+**Not currently implemented:** The code does not use Tavily. Playwright integration is also not implemented; the current collector uses `requests` and BeautifulSoup.
 
-1. **User Query:** Receives a question or search request.
-2. **Web Search:** Uses Tavily to search for relevant information.
-3. **Information Retrieval:** Collects titles, descriptions, and relevant search results.
-4. **Context Processing:** Organizes retrieved information into context for the LLM.
-5. **AI Processing:** Ollama runs Qwen to analyze the context and generate a response.
-6. **Output:** Returns an answer based on the retrieved information.
+## Prerequisites
 
-## Architecture
-
-```text
-User Query
-    |
-    v
-Python Application
-    |
-    v
-Tavily Web Search
-    |
-    v
-Search Results
-    |
-    v
-Context Processing
-    |
-    v
-Ollama + Qwen 2.5
-    |
-    v
-Generated Response
-```
-
-## Requirements
-
-- Python 3.10+
-- [Ollama](https://ollama.com/)
-- [Tavily API Key](https://tavily.com/)
-
-## Installation
-
-### 1. Clone the repository
+- Python 3.12 or later
+- [Ollama](https://ollama.com/) installed and running
+- The models used by the application available in Ollama:
 
 ```bash
-git clone https://github.com/RafaelJP13/nillow-job-ai-research-agent.git
-
-cd nillow-job-ai-research-agent
+ollama pull qwen2.5:1.5b
+ollama pull bge-m3
 ```
 
-### 2. Create a virtual environment
+Qwen is used to enrich job data. BGE-M3 is required for resume-based searches.
+
+## Installation and running
+
+Clone the repository and enter its directory:
+
+```bash
+git clone https://github.com/RafaelJP13/nillow-ai-research-agent.git
+cd nillow-ai-research-agent
+```
+
+Create and activate a virtual environment:
 
 ```bash
 python -m venv .venv
 ```
 
-Activate the environment:
+Windows PowerShell:
 
-**Windows:**
-```bash
-.venv\Scripts\activate
+```powershell
+.\.venv\Scripts\Activate.ps1
 ```
 
-**Linux/macOS:**
+Linux/macOS:
+
 ```bash
 source .venv/bin/activate
 ```
 
-### 3. Install dependencies
+Install dependencies, configure the local environment, and prepare the database:
 
 ```bash
-pip install ollama tavily-python
+pip install -r requirements.txt
 ```
 
-### 4. Download the Qwen model
+Windows PowerShell:
 
-```bash
-ollama pull qwen2.5:1.5b
-```
-
-For resume-to-vacancy matching, also download the Portuguese-capable embedding model:
-
-```bash
-ollama pull bge-m3
-```
-
-The model can be changed with `OLLAMA_EMBEDDING_MODEL` in `.env`.
-
-### 5. Configure the API key
-
-Set your Tavily API key as an environment variable:
-
-**Windows PowerShell:**
 ```powershell
-$env:TAVILY_API_KEY="your_api_key"
+Copy-Item .env.example .env
+python manage.py migrate
+python manage.py runserver
 ```
 
-**Linux/macOS:**
-```bash
-export TAVILY_API_KEY="your_api_key"
-```
-
-## Running the Project
-
-Make sure Ollama is running locally, then execute:
+Linux/macOS:
 
 ```bash
-python main.py
+cp .env.example .env
+python manage.py migrate
+python manage.py runserver
 ```
 
-## Project Goals
+The application will be available at `http://127.0.0.1:8000/`. The main settings are listed in `.env.example`, including the Ollama URL, model names, database, and the maximum number of jobs processed in each batch.
 
-- Explore AI agent development using Python.
-- Experiment with locally hosted Large Language Models.
-- Integrate LLMs with external APIs and information sources.
-- Understand information retrieval and RAG concepts.
-- Develop practical AI automation solutions.
+## Application workflow
 
-## Future Improvements
+1. The user selects cities and a publication period, and optionally provides resume text.
+2. The collector requests and parses job listing pages from InfoJobs.
+3. The application saves the results and deduplicates listings from the source.
+4. Ollama processes job information; if a resume was provided, BGE-M3 generates embeddings and the application ranks jobs by similarity.
+5. Results appear in the interface, where authenticated users can also organize listings as sent or removed.
 
-- Browser automation with Playwright.
-- Improved information extraction and source validation.
-- Conversation memory.
-- Multi-step autonomous research workflows.
-- Structured responses with source references.
-- Support for additional local and cloud-based LLMs.
+## Tests
+
+Run the test suite with:
+
+```bash
+pytest
+```
 
 ## License
 
-This project is open-source and available for educational and experimental purposes.
+See [LICENSE](LICENSE).
