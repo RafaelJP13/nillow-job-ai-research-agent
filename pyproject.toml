@@ -1,0 +1,5 @@
+[tool.ruff]
+extend-exclude = ["apps/*/migrations"]
+
+[tool.ruff.lint]
+ignore = ["RUF012"]

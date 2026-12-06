@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block content %}
+<main class="mx-auto max-w-screen-2xl px-5 py-8">
+    <section class="search-panel mb-8 border border-slate-800 bg-gradient-to-br from-slate-900 to-slate-950 p-6 md:p-8">
+        <div class="flex flex-col gap-8 lg:flex-row lg:items-center">
+            <div class="flex-1">
+                <div class="mb-3 inline-flex items-center gap-2 border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-sm text-emerald-300">
+                    <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
+                    Online
+                </div>
+                <form id="search-form" method="post" action="{% url 'jobs:search' %}" class="mt-6">
+                    {% csrf_token %}
+                    <fieldset class="mb-4">
+                        <legend class="mb-2 text-sm font-semibold text-slate-300">Cidades</legend>
+                        <div class="flex flex-wrap gap-2">
+                            {% for city in cities %}
+                            <label class="city-option cursor-pointer border border-slate-700 px-3 py-2 text-sm has-[:checked]:border-cyan-400 has-[:checked]:bg-cyan-400/10">
+                                <input class="mr-1 accent-cyan-400" type="checkbox" name="cities" value="{{ city }}" {% if not selected_cities or city in selected_cities %}checked{% endif %}>
+                                {{ city }}
+                            </label>
+                            {% endfor %}
+                        </div>
+                    </fieldset>
+
+                    <label class="mb-2 block text-sm font-semibold text-slate-300" for="date-filter">Vagas por data</label>
+                    <select id="date-filter" name="date_filter" class="square-control mb-5 w-full border border-slate-700 bg-slate-950 px-3 py-3">
+                        {% for value, label in date_filters %}
+                        <option value="{{ value }}" {% if value == selected_date_filter %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <button id="search-button" type="submit" class="square-button bg-cyan-400 px-5 py-3 font-bold text-slate-950 transition hover:bg-cyan-300">
+                        Buscar vagas
+                    </button>
+                </form>
+            </div>
+
+            <div class="hidden w-full max-w-xs place-items-center lg:grid">
+                <div id="radar" class="radar">
+                    <div class="radar-ring"></div>
+                    <div class="radar-sweep"></div>
+                    <div class="radar-dot radar-dot-a"></div>
+                    <div class="radar-dot radar-dot-b"></div>
+                </div>
+                <p id="search-status" class="mt-4 text-center text-sm text-slate-400">Aguardando pesquisa</p>
+            </div>
+        </div>
+    </section>
+
+    <div class="mb-5 flex gap-2 border-b border-slate-800">
+        <a href="?tab=vagas" class="tab {% if tab == 'vagas' %}tab-active{% endif %}">Vagas</a>
+        <a href="?tab=enviados" class="tab {% if tab == 'enviados' %}tab-active{% endif %}">Enviados</a>
+        <a href="?tab=removidos" class="tab {% if tab == 'removidos' %}tab-active{% endif %}">Removidos</a>
+    </div>
+
+    <div id="job-results">
+        {% include "jobs/_job_results.html" %}
+    </div>
+</main>
+{% endblock %}

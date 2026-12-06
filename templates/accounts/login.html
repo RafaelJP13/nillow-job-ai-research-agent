@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Entrar - Nillow Jobs{% endblock %}
+{% block content %}
+<main class="login-layout mx-auto flex min-h-[calc(100vh-73px)] max-w-7xl items-center justify-center px-5 py-12">
+    <section class="login-panel w-full max-w-md border border-slate-800 bg-slate-900">
+        <div class="border-b border-slate-800 px-7 py-6">
+            <div class="mb-5 flex items-center gap-3">
+                <span class="brand-mark grid h-10 w-10 place-items-center bg-cyan-400 font-black text-slate-950">N</span>
+                <span class="font-semibold text-slate-300">Nillow Jobs</span>
+            </div>
+            <p class="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-cyan-400">Área do usuário</p>
+            <h1 class="text-2xl font-bold text-white">Acesse sua conta</h1>
+            <p class="mt-2 text-sm text-slate-400">Entre para continuar organizando suas oportunidades.</p>
+        </div>
+
+        <form method="post" class="space-y-5 px-7 py-6">
+            {% csrf_token %}
+            {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+
+            {% if form.non_field_errors %}
+            <div class="login-error border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200" role="alert">
+                {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+            </div>
+            {% endif %}
+
+            <div>
+                <label for="{{ form.username.id_for_label }}" class="mb-2 block text-sm font-medium text-slate-200">Usuário</label>
+                <input
+                    type="text"
+                    name="{{ form.username.html_name }}"
+                    id="{{ form.username.id_for_label }}"
+                    value="{{ form.username.value|default_if_none:'' }}"
+                    autocomplete="username"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    required
+                    autofocus
+                    class="login-input w-full border border-slate-700 bg-slate-950 px-3 py-3 text-sm text-white"
+                    placeholder="Seu nome de usuário">
+                {% for error in form.username.errors %}<p class="mt-2 text-sm text-red-300">{{ error }}</p>{% endfor %}
+            </div>
+
+            <div>
+                <label for="{{ form.password.id_for_label }}" class="mb-2 block text-sm font-medium text-slate-200">Senha</label>
+                <input
+                    type="password"
+                    name="{{ form.password.html_name }}"
+                    id="{{ form.password.id_for_label }}"
+                    autocomplete="current-password"
+                    required
+                    class="login-input w-full border border-slate-700 bg-slate-950 px-3 py-3 text-sm text-white"
+                    placeholder="Sua senha">
+                {% for error in form.password.errors %}<p class="mt-2 text-sm text-red-300">{{ error }}</p>{% endfor %}
+            </div>
+
+            <button type="submit" class="square-button w-full bg-cyan-400 px-4 py-3 font-bold text-slate-950 transition hover:bg-cyan-300">
+                Entrar
+            </button>
+            <a href="{% url 'jobs:home' %}" class="block text-center text-sm text-slate-400 hover:text-cyan-300">Voltar para as vagas</a>
+        </form>
+    </section>
+</main>
+{% endblock %}

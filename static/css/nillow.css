@@ -1,0 +1,127 @@
+.radar {
+  position: relative;
+  width: 180px;
+  height: 180px;
+  overflow: hidden;
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  border-radius: 9999px;
+  background:
+    linear-gradient(rgba(34, 211, 238, 0.12) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, 0.12) 1px, transparent 1px),
+    radial-gradient(circle, rgba(34, 211, 238, 0.08), transparent 70%);
+  background-size: 30px 30px, 30px 30px, auto;
+}
+.radar-ring {
+  position: absolute;
+  inset: 28px;
+  border: 1px solid rgba(34, 211, 238, 0.25);
+  border-radius: 9999px;
+  box-shadow: 0 0 35px rgba(34, 211, 238, 0.08);
+}
+.radar-sweep {
+  position: absolute;
+  inset: 50%;
+  width: 50%;
+  height: 50%;
+  transform-origin: 0 0;
+  background: linear-gradient(45deg, rgba(34, 211, 238, 0.45), transparent 55%);
+  opacity: 0;
+}
+.radar.active .radar-sweep {
+  opacity: 1;
+  animation: sweep 1.8s linear infinite;
+}
+.radar-dot {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #22d3ee;
+  box-shadow: 0 0 12px #22d3ee;
+  opacity: 0.25;
+}
+.radar.active .radar-dot { animation: pulse 1.2s ease-in-out infinite alternate; }
+.radar-dot-a { top: 42%; left: 64%; }
+.radar-dot-b { top: 67%; left: 31%; animation-delay: 0.5s !important; }
+.tab { padding: 12px 16px; color: #94a3b8; border-bottom: 2px solid transparent; }
+.tab-active { color: #22d3ee; border-bottom-color: #22d3ee; }
+.pagination { display: inline-block; border: 1px solid #334155; border-radius: 8px; padding: 8px 12px; }
+@keyframes sweep { to { transform: rotate(360deg); } }
+@keyframes pulse { to { opacity: 1; transform: scale(1.8); } }
+
+.brand-mark,
+.search-panel,
+.job-card,
+.square-control,
+.square-button,
+.city-option {
+  border-radius: 3px;
+}
+
+.search-panel {
+  border-top: 2px solid rgba(34, 211, 238, 0.7);
+}
+
+.job-card {
+  border-left: 2px solid rgba(34, 211, 238, 0.45);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.job-results-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+}
+
+.job-card:hover {
+  border-color: rgba(34, 211, 238, 0.9);
+  background-color: #111d30;
+}
+
+.square-control,
+.square-button {
+  min-height: 42px;
+}
+
+.square-control:focus-visible,
+.square-button:focus-visible,
+.city-option:focus-within {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+input[type="file"]::file-selector-button {
+  margin-right: 12px;
+  border: 0;
+  border-radius: 2px;
+  background: #1e293b;
+  color: #e2e8f0;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+.pagination {
+  border-radius: 2px;
+}
+
+.login-panel {
+  border-top: 2px solid rgba(34, 211, 238, 0.7);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.25);
+}
+
+.login-input {
+  border-radius: 3px;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.login-input::placeholder {
+  color: #64748b;
+}
+
+.login-input:focus {
+  border-color: #22d3ee;
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.18);
+}
+
+.login-error {
+  border-radius: 3px;
+}

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Nillow Jobs{% endblock %}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+    {% load static %}
+    <link rel="stylesheet" href="{% static 'css/nillow.css' %}">
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100" data-search-history-id="{{ active_search_history_id|default:'' }}">
+    <nav class="border-b border-slate-800 bg-slate-950/95">
+        <div class="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
+            <a href="{% url 'jobs:home' %}" class="flex items-center gap-3">
+                <span class="brand-mark grid h-10 w-10 place-items-center bg-cyan-400 text-slate-950 font-black">N</span>
+                <span class="text-lg font-bold">Nillow Jobs</span>
+            </a>
+            <div class="flex items-center gap-3 text-sm">
+                {% if user.is_authenticated %}
+                    <span class="text-slate-400">{{ user.username }}</span>
+                    <form method="post" action="{% url 'logout' %}">
+                        {% csrf_token %}
+                        <button class="square-control border border-slate-700 px-3 py-2">Sair</button>
+                    </form>
+                {% else %}
+                    <a href="{% url 'login' %}" class="square-control border border-slate-700 px-3 py-2">Entrar</a>
+                {% endif %}
+            </div>
+        </div>
+    </nav>
+
+    {% if messages %}
+    <div class="mx-auto max-w-7xl px-5 pt-4">
+        {% for message in messages %}
+        <div class="mb-2 border border-slate-700 bg-slate-900 px-4 py-3 text-sm">{{ message }}</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% block content %}{% endblock %}
+    <script src="{% static 'js/nillow.js' %}"></script>
+</body>
+</html>
