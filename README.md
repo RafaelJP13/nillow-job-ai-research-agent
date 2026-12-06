@@ -63,9 +63,9 @@ Generated Response
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/RafaelJP13/web-research-agent.git
+git clone https://github.com/RafaelJP13/nillow-job-ai-research-agent.git
 
-cd web-research-agent
+cd nillow-job-ai-research-agent
 ```
 
 ### 2. Create a virtual environment
