@@ -22,6 +22,21 @@
                         </div>
                     </fieldset>
 
+                    <label class="mb-2 block text-sm font-semibold text-slate-300" for="resume">
+                        Currículo
+                    </label>
+                    <textarea
+                        id="resume"
+                        name="resume"
+                        rows="10"
+                        maxlength="20000"
+                        placeholder="Cole aqui seu currículo em texto..."
+                        class="square-control mb-2 w-full resize-y border border-slate-700 bg-slate-950 px-3 py-3 text-slate-200"
+                    >{{ resume_text }}</textarea>
+                    <p class="mb-5 text-xs text-slate-500">
+                        O Qwen (via Ollama) usa este texto para calcular o nível de compatibilidade entre seu currículo e cada vaga.
+                    </p>
+
                     <label class="mb-2 block text-sm font-semibold text-slate-300" for="date-filter">Vagas por data</label>
                     <select id="date-filter" name="date_filter" class="square-control mb-5 w-full border border-slate-700 bg-slate-950 px-3 py-3">
                         {% for value, label in date_filters %}

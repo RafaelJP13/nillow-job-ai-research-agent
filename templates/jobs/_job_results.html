@@ -6,11 +6,23 @@
                 <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-cyan-400">{{ job.professional_area|default:"Área não definida" }}</p>
                 <h2 class="text-lg font-bold">{{ job.title }}</h2>
             </div>
-            {% if job.work_modality %}
-            <span class="shrink-0 bg-slate-800 px-3 py-1 text-xs">{{ job.work_modality|title }}</span>
-            {% endif %}
+            <div class="flex shrink-0 flex-col items-end gap-2">
+                {% if job.work_modality %}
+                <span class="bg-slate-800 px-3 py-1 text-xs">{{ job.work_modality|title }}</span>
+                {% endif %}
+                {% if job.match_score is not None %}
+                <span class="bg-cyan-400/10 px-3 py-1 text-xs font-bold text-cyan-300">{{ job.match_score }}% compatível</span>
+                {% endif %}
+            </div>
         </div>
         <p class="mt-2 text-sm text-slate-400">{{ job.company.name }} · {{ job.city }}</p>
+        {% if job.match_summary %}<p class="mt-3 text-sm text-cyan-100">{{ job.match_summary }}</p>{% endif %}
+        {% if job.missing_requirements %}
+        <p class="mt-2 text-xs text-slate-400">
+            Requisitos não identificados no currículo:
+            {% for requirement in job.missing_requirements|slice:":5" %}{{ requirement }}{% if not forloop.last %}, {% endif %}{% endfor %}
+        </p>
+        {% endif %}
         {% if job.salary_text %}<p class="mt-2 text-sm text-emerald-300">{{ job.salary_text }}</p>{% endif %}
         {% if job.summary %}<p class="mt-3 text-sm text-slate-300">{{ job.summary }}</p>{% endif %}
         {% if job.requirements %}

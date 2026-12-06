@@ -41,6 +41,7 @@ def home(request):
     request.session.modified = True
 
     tab = request.GET.get("tab", "vagas")
+    resume_text = request.session.get("last_resume_text", "")
     jobs = Job.objects.all()
     if tab == "enviados":
         if request.user.is_authenticated:
@@ -79,6 +80,7 @@ def home(request):
         "date_filters": DATE_FILTERS,
         "selected_cities": request.session.get("last_search_cities", []),
         "selected_date_filter": request.session.get("last_search_date_filter", ""),
+        "resume_text": resume_text,
         "active_search_history_id": None,
     })
 
@@ -91,6 +93,9 @@ def search(request):
     date_filter = request.POST.get("date_filter", "")
     if date_filter not in {"", "24h", "3dias", "1semana"}:
         date_filter = ""
+    resume_text = request.POST.get("resume", "").strip()
+    if len(resume_text) > 20000:
+        resume_text = resume_text[:20000]
 
     user = request.user if request.user.is_authenticated else None
     previous_history_id = request.session.pop("current_search_history_id", None)
@@ -107,11 +112,13 @@ def search(request):
         user=user,
         cities_requested=selected_cities,
         date_filter=date_filter,
+        resume_text=resume_text,
     )
     user_id = user.pk if user else None
     request.session["current_search_history_id"] = history.pk
     request.session["last_search_cities"] = selected_cities
     request.session["last_search_date_filter"] = date_filter
+    request.session["last_resume_text"] = resume_text
 
     def run_search():
         thread_user = None
@@ -124,6 +131,7 @@ def search(request):
                 selected_cities,
                 date_filter=date_filter,
                 history=history,
+                resume_text=resume_text,
             )
         except Exception as exc:
             logger.exception("Search %s failed", history.pk)
@@ -160,21 +168,34 @@ def search_status(request, history_id):
     ):
         return JsonResponse({"detail": "Não autorizado."}, status=403)
 
-    jobs = Job.objects.filter(pk__in=history.result_job_ids).select_related("company")
+    jobs_by_id = Job.objects.filter(
+        pk__in=history.result_job_ids,
+    ).select_related("company").in_bulk()
+    hidden_job_ids = set()
     if request.user.is_authenticated:
-        hidden_job_ids = JobStatus.objects.filter(
+        hidden_job_ids = set(JobStatus.objects.filter(
             user=request.user,
             status__in=(JobStatus.SENT, JobStatus.REMOVED),
-        ).values("job_id")
-        jobs = jobs.exclude(pk__in=hidden_job_ids)
+        ).values_list("job_id", flat=True))
+    jobs = [
+        jobs_by_id[job_id]
+        for job_id in history.result_job_ids
+        if job_id in jobs_by_id and job_id not in hidden_job_ids
+    ]
+    for job in jobs:
+        match = history.match_data.get(str(job.pk), {})
+        job.match_score = match.get("score")
+        job.match_summary = match.get("summary", "")
+        job.missing_requirements = match.get("missing_requirements", [])
     job_page = Paginator(jobs, 12).get_page(request.GET.get("page"))
 
     return JsonResponse(
         {
             "status": history.status,
             "jobs_found": history.jobs_found,
-            "jobs_created": history.jobs_created,
+            "matches_found": len(history.result_job_ids),
             "ai_processed": history.ai_processed,
+            "jobs_created": history.jobs_created,
             "error_message": history.error_message,
             "html": render_to_string(
                 "jobs/_job_results.html",

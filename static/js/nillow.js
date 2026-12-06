@@ -60,16 +60,17 @@ if (searchForm) {
           );
           if (!statusResponse.ok) throw new Error("Falha ao consultar o status.");
           const status = await statusResponse.json();
+          const matchesFound = status.matches_found ?? status.jobs_found;
 
-          if (status.jobs_found !== renderedCount && jobResults) {
-            renderedCount = status.jobs_found;
+          if ((matchesFound !== renderedCount || status.status !== "running") && jobResults) {
+            renderedCount = matchesFound;
             jobResults.innerHTML = status.html;
           }
 
           if (status.status === "running") {
             if (searchStatus) {
               searchStatus.textContent = status.jobs_found
-                ? `${status.jobs_found} vaga(s) encontradas; continuando a busca`
+                ? `${status.jobs_found} vaga(s) coletadas; ${status.ai_processed} analisada(s); ${matchesFound} compatível(is); analisando currículo`
                 : "Buscando vagas no InfoJobs";
             }
             window.setTimeout(poll, 1200);
@@ -80,9 +81,11 @@ if (searchForm) {
           if (status.status === "cancelled") {
             if (searchStatus) searchStatus.textContent = "Pesquisa cancelada";
           } else if (status.error_message) {
-            if (searchStatus) searchStatus.textContent = "Pesquisa concluída com avisos";
+            if (searchStatus) {
+              searchStatus.textContent = `Pesquisa concluída com avisos: ${status.error_message}`;
+            }
           } else if (searchStatus) {
-            searchStatus.textContent = `Pesquisa concluída: ${status.jobs_found} vaga(s)`;
+            searchStatus.textContent = `Pesquisa concluída: ${matchesFound} compatível(is) em ${status.jobs_found} vaga(s)`;
           }
           if (button) {
             button.disabled = false;

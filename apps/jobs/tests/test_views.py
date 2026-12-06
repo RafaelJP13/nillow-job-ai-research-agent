@@ -112,3 +112,55 @@ def test_search_results_endpoint_paginates_jobs(client):
     assert response.status_code == 200
     assert "Página 2 de 2" in response.json()["html"]
     assert response.json()["html"].count("<article") == 1
+
+
+@pytest.mark.django_db
+def test_search_status_displays_resume_match_data_in_ranked_order(client):
+    company = Company.objects.create(name="Empresa", normalized_name="empresa")
+    strong_match = Job.objects.create(
+        source_job_id="strong-match",
+        source_url="https://www.infojobs.com.br/vaga-strong.aspx",
+        normalized_url="https://www.infojobs.com.br/vaga-strong.aspx",
+        title="Desenvolvedor PHP",
+        normalized_title="desenvolvedor php",
+        company=company,
+        city="Santos",
+    )
+    weaker_match = Job.objects.create(
+        source_job_id="weaker-match",
+        source_url="https://www.infojobs.com.br/vaga-weaker.aspx",
+        normalized_url="https://www.infojobs.com.br/vaga-weaker.aspx",
+        title="Analista de suporte",
+        normalized_title="analista de suporte",
+        company=company,
+        city="Santos",
+    )
+    history = SearchHistory.objects.create(
+        status=SearchHistory.COMPLETED,
+        jobs_found=2,
+        result_job_ids=[strong_match.pk, weaker_match.pk],
+        match_data={
+            str(strong_match.pk): {
+                "score": 91,
+                "summary": "Experiência em PHP corresponde aos requisitos.",
+                "missing_requirements": ["Docker"],
+            },
+            str(weaker_match.pk): {
+                "score": 62,
+                "summary": "Experiência parcialmente compatível.",
+                "missing_requirements": [],
+            },
+        },
+    )
+    session = client.session
+    session["current_search_history_id"] = history.pk
+    session.save()
+
+    response = client.get(reverse("jobs:search_status", args=[history.pk]))
+    html = response.json()["html"]
+
+    assert response.json()["matches_found"] == 2
+    assert html.index("Desenvolvedor PHP") < html.index("Analista de suporte")
+    assert "91% compatível" in html
+    assert "Experiência em PHP corresponde aos requisitos." in html
+    assert "Docker" in html
