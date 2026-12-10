@@ -77,6 +77,7 @@ Copy `.env.example` to `.env`, then start the application and PostgreSQL with Do
 Copy-Item .env.example .env
 docker compose up --build -d
 docker compose exec web python manage.py migrate
+docker compose exec web python manage.py setup_api_token
 ```
 
 The application is available at `http://127.0.0.1:8000/`. To run Django on the host instead of in Docker, start only PostgreSQL with `docker compose up -d db`, activate the virtual environment, then run `python manage.py migrate` and `python manage.py runserver`. The host `DATABASE_URL` connects to PostgreSQL on `127.0.0.1:5432`; `DATABASE_URL_DOCKER` is the Compose service connection and can be overridden for a managed database.
@@ -94,20 +95,13 @@ The API is read-only and uses Django REST Framework token authentication. It pro
 | `GET` | `/api/v1/jobs/` | List jobs |
 | `GET` | `/api/v1/jobs/{id}/` | Retrieve one job |
 
-Create a dedicated Django user and token inside the web container:
+Create or reuse a dedicated Django user and token inside the web container:
 
 ```bash
-docker compose exec web python manage.py shell
+docker compose exec web python manage.py setup_api_token
 ```
 
-```python
-from django.contrib.auth import get_user_model
-from rest_framework.authtoken.models import Token
-
-user = get_user_model().objects.create_user(username="powerbi_reader")
-token, _ = Token.objects.get_or_create(user=user)
-print(token.key)
-```
+The command writes the token to `POWERBI_API_TOKEN` in `.env`. Running it again keeps the existing token. Use `--rotate` to replace it.
 
 Send the token in the `Authorization` header:
 
