@@ -59,6 +59,8 @@ def test_search_returns_accepted_before_collection(client):
     assert response.status_code == 202
     assert response.json()["accepted"] is True
     assert response.json()["history_id"] > 0
+    history = SearchHistory.objects.get(pk=response.json()["history_id"])
+    assert history.ai_usage == {}
 
 
 @pytest.mark.django_db

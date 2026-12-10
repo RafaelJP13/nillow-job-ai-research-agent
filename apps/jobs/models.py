@@ -76,6 +76,7 @@ class SearchHistory(models.Model):
     jobs_updated = models.PositiveIntegerField(default=0)
     duplicates_removed = models.PositiveIntegerField(default=0)
     ai_processed = models.PositiveIntegerField(default=0)
+    ai_usage = models.JSONField(default=dict, blank=True)
     result_job_ids = models.JSONField(default=list, blank=True)
     resume_text = models.TextField(blank=True)
     match_data = models.JSONField(default=dict, blank=True)
